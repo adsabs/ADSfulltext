@@ -18,7 +18,7 @@ PREFERRED_XML_PARSER_NAMES = ("html5lib", "html.parser", "lxml-html", "direct-lx
 FULLTEXT_EXTRACT_PATH = './live'
 
 DOI_OUTPUT_PATH = '/proj/ads/abstracts/config/links/data'
-DOI_OUTPUT_FILENAME = 'fulltext_doi_links.tab'
+DOI_OUTPUT_FILENAME = 'Fulltextdatalinks.tab'
 
 NER_FACILITY_MODEL_ACK = '/app/ner_models/ner_facility_ack/ner_model_facility/'
 NER_FACILITY_MODEL_FT = '/app/ner_models/ner_facility_ft/ner_model_facility/'
