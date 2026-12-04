@@ -209,6 +209,7 @@ class TestXMLExtractor(TestXMLExtractorBase):
 
                 self.assertEqual(expected_body, content['body_links'])
                 self.assertEqual(expected_ack, content['ack_links'])
+                self.assertNotIn('aas_data_links', content)
                 all_links = ' '.join(
                     content['body_links'] + content['ack_links'])
                 self.assertNotIn('10.9999', all_links)
@@ -219,11 +220,31 @@ class TestXMLExtractor(TestXMLExtractorBase):
                 self.assertIn('Credit: http://dx.doi.org/10.5678/ACK(ONE).',
                               content['acknowledgements'])
 
+    def test_iop_supplementary_material_doi_links(self):
+        fixture = os.path.join(
+            self.proj_home, 'tests/test_unit/stub_data/test_doi_links.xml')
+        expected = [
+            u'https://doi.org/10.3847/1234/COMPONENT/data1',
+            u'https://doi.org/10.3847/1234/COMPONENT/data2',
+        ]
+
+        for parser_name in self.preferred_parser_names:
+            extractor = extraction.EXTRACTOR_FACTORY['xml']({
+                'ft_source': fixture,
+                'file_format': 'xml',
+                'provider': 'IOP',
+                'bibcode': 'test',
+            })
+            content = extractor.extract_multi_content(
+                preferred_parser_names=(parser_name,))
+
+            self.assertEqual(expected, content['aas_data_links'])
+
     def test_doi_links_merge_stably_across_multiple_xml_files(self):
         fixture = os.path.join(
             self.proj_home, 'tests/test_unit/stub_data/test_doi_links.xml')
         dict_item = {'ft_source': fixture + ',' + fixture,
-                     'file_format': 'xml', 'provider': 'MNRAS',
+                     'file_format': 'xml', 'provider': 'IOP',
                      'bibcode': 'test'}
 
         content = extraction.extract_content([dict_item])[0]
@@ -234,6 +255,10 @@ class TestXMLExtractor(TestXMLExtractorBase):
         ], content['body_links'])
         self.assertEqual([u'https://doi.org/10.5678/ACK(ONE)'],
                          content['ack_links'])
+        self.assertEqual([
+            u'https://doi.org/10.3847/1234/COMPONENT/data1',
+            u'https://doi.org/10.3847/1234/COMPONENT/data2',
+        ], content['aas_data_links'])
 
 
     def test_that_we_can_extract_using_settings_template(self):

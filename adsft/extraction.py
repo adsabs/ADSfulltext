@@ -940,6 +940,14 @@ class StandardExtractorXML(object):
                 text.extend(itertext(node))
         return ' '.join(text)
 
+    def _extract_aas_data_links(self):
+        """Extract IOP supplementary-material component DOI links."""
+        doi_text = ' '.join(
+            ' '.join(node.itertext())
+            for node in self.parsed_xml.xpath(
+                '//supplementary-material//object-id[@pub-id-type="doi"]'))
+        return extract_doi_links(doi_text)
+
     def extract_multi_content(self, translate=True, decode=False, preferred_parser_names=None):
         """
         Extracts full text content from the XML article specified. It also
@@ -1053,6 +1061,8 @@ class StandardExtractorXML(object):
                 self._extract_body_plaintext())
             meta_out['ack_links'] = extract_doi_links(
                 meta_out.get('acknowledgements', ''))
+            if self.dict_item.get('provider') == 'IOP':
+                meta_out['aas_data_links'] = self._extract_aas_data_links()
 
         return meta_out
 
@@ -1339,7 +1349,8 @@ def extract_content(input_list, **kwargs):
                             # values can be strings or, for dataset, a list
                             if isinstance(dict_item[item], str):
                                 dict_item[item] += ' ' + parsed_content[item]
-                            elif item in ('body_links', 'ack_links'):
+                            elif item in ('body_links', 'ack_links',
+                                         'aas_data_links'):
                                 seen = set(
                                     value.lower() for value in dict_item[item])
                                 for value in parsed_content[item]:

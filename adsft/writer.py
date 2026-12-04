@@ -130,7 +130,7 @@ def append_doi_links(payload_dictionary):
     """Append extracted DOI links as bibcode/URL rows to the configured TSV."""
     doi_links = []
     seen = set()
-    for key in ('body_links', 'ack_links'):
+    for key in ('body_links', 'ack_links', 'aas_data_links'):
         for doi_link in payload_dictionary.get(key, []):
             normalized_link = doi_link.lower()
             if normalized_link not in seen:
@@ -200,7 +200,7 @@ def write_content(payload_dictionary):
 
     for const in ('meta_path', 'ft_source', 'bibcode', 'provider', 'UPDATE',
                   'file_format', 'index_date', 'dataset', 'facility',
-                  'body_links', 'ack_links'):
+                  'body_links', 'ack_links', 'aas_data_links'):
         try:
             meta_dict[const] = payload_dictionary[const]
             logger.debug('Adding meta content: %s', const)

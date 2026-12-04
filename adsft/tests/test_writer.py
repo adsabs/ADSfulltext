@@ -301,6 +301,8 @@ class TestWriteMetaFileWorker(test_base.TestUnit):
     def test_doi_link_arrays_are_stored_only_in_metadata_and_read_back(self):
         self.dict_item['body_links'] = ['https://doi.org/10.1234/body']
         self.dict_item['ack_links'] = ['https://doi.org/10.5678/credit']
+        self.dict_item['aas_data_links'] = [
+            'https://doi.org/10.3847/1234/data1']
         writer.extract_content([self.dict_item])
 
         with open(self.meta_file, 'r') as meta_file:
@@ -308,19 +310,26 @@ class TestWriteMetaFileWorker(test_base.TestUnit):
 
         self.assertEqual(self.dict_item['body_links'], meta_dict['body_links'])
         self.assertEqual(self.dict_item['ack_links'], meta_dict['ack_links'])
+        self.assertEqual(self.dict_item['aas_data_links'],
+                         meta_dict['aas_data_links'])
         self.assertFalse(os.path.exists(self.bibcode_pair_tree + 'body_links.txt.gz'))
         self.assertFalse(os.path.exists(self.bibcode_pair_tree + 'ack_links.txt.gz'))
+        self.assertFalse(os.path.exists(
+            self.bibcode_pair_tree + 'aas_data_links.txt.gz'))
 
         content = reader.read_content(self.dict_item)
         self.assertEqual(self.dict_item['body_links'], content['body_links'])
         self.assertEqual(self.dict_item['ack_links'], content['ack_links'])
+        self.assertEqual(self.dict_item['aas_data_links'],
+                         content['aas_data_links'])
 
         doi_output_file = os.path.join(
             self.doi_output_path, self.doi_output_filename)
         with open(doi_output_file, 'r') as output_file:
             self.assertEqual(
                 'MNRAS2014\thttps://doi.org/10.1234/body\n'
-                'MNRAS2014\thttps://doi.org/10.5678/credit\n',
+                'MNRAS2014\thttps://doi.org/10.5678/credit\n'
+                'MNRAS2014\thttps://doi.org/10.3847/1234/data1\n',
                 output_file.read())
 
     def test_doi_output_appends_and_deduplicates_within_record(self):
@@ -336,6 +345,10 @@ class TestWriteMetaFileWorker(test_base.TestUnit):
             'https://doi.org/10.1234/body',
             'https://doi.org/10.5678/credit',
         ]
+        self.dict_item['aas_data_links'] = [
+            'https://doi.org/10.5678/CREDIT',
+            'https://doi.org/10.3847/1234/data1',
+        ]
         writer.write_content(self.dict_item)
         writer.write_content(self.dict_item)
 
@@ -344,8 +357,10 @@ class TestWriteMetaFileWorker(test_base.TestUnit):
                 'existing\thttps://doi.org/10.1/existing\n'
                 'MNRAS2014\thttps://doi.org/10.1234/BODY\n'
                 'MNRAS2014\thttps://doi.org/10.5678/credit\n'
+                'MNRAS2014\thttps://doi.org/10.3847/1234/data1\n'
                 'MNRAS2014\thttps://doi.org/10.1234/BODY\n'
-                'MNRAS2014\thttps://doi.org/10.5678/credit\n',
+                'MNRAS2014\thttps://doi.org/10.5678/credit\n'
+                'MNRAS2014\thttps://doi.org/10.3847/1234/data1\n',
                 output_file.read())
 
     def test_empty_doi_links_do_not_create_output_file(self):

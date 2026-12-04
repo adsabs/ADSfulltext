@@ -1,4 +1,18 @@
 <article xmlns:xlink="http://www.w3.org/1999/xlink">
+  <front>
+    <article-meta>
+      <supplementary-material content-type="figuredata">
+        <object-id pub-id-type="doi">10.3847/1234/COMPONENT/data1</object-id>
+        <label>Figure 1</label>
+      </supplementary-material>
+      <supplementary-material content-type="machine-readable-table">
+        <object-id pub-id-type="doi">10.3847/1234/COMPONENT/data2</object-id>
+        <object-id pub-id-type="other">10.3847/1234/not-a-doi-id</object-id>
+        <label>Table 1</label>
+      </supplementary-material>
+      <object-id pub-id-type="doi">10.3847/1234/outside-supplement</object-id>
+    </article-meta>
+  </front>
   <body>
     <p>Body mentions 10.1234/BODY.ONE and https://doi.org/10.1234/body.one.</p>
     <p>Data also appear at doi:10 .17909 / qk5z–7p30.</p>

@@ -124,6 +124,7 @@ class TestWorkers(unittest.TestCase):
             'fulltext': 'Body text',
             'body_links': ['https://doi.org/10.1234/body'],
             'ack_links': ['https://doi.org/10.5678/credit'],
+            'aas_data_links': ['https://doi.org/10.3847/1234/data1'],
         }
         with patch('adsft.extraction.extract_content', return_value=[extracted]):
             with patch('adsft.writer.write_content', return_value=None):
@@ -136,6 +137,7 @@ class TestWorkers(unittest.TestCase):
         output_msg = output_results.call_args[0][0]
         self.assertNotIn('body_links', output_msg)
         self.assertNotIn('ack_links', output_msg)
+        self.assertNotIn('aas_data_links', output_msg)
 
     def test_task_extract_forwards_mast_dataset_doi_from_das(self):
         with patch('adsft.writer.write_content', return_value=None) as task_write_text:
