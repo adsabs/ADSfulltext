@@ -16,10 +16,12 @@ __license__ = 'GPLv3'
 
 import sys
 import os
+import io
 import json
 import tempfile
 import shutil
 import gzip
+import fcntl
 from adsft.rules import META_CONTENT
 
 # ============================= INITIALIZATION ==================================== #
@@ -124,6 +126,37 @@ def write_file(file_name, payload, json_format=True):
     move_temp_file_to_file(temp_file_name, file_name)
 
 
+def append_doi_links(payload_dictionary):
+    """Append extracted DOI links as bibcode/URL rows to the configured TSV."""
+    doi_links = []
+    seen = set()
+    for key in ('body_links', 'ack_links', 'aas_data_links'):
+        for doi_link in payload_dictionary.get(key, []):
+            normalized_link = doi_link.lower()
+            if normalized_link not in seen:
+                doi_links.append(doi_link)
+                seen.add(normalized_link)
+
+    if not doi_links:
+        return
+
+    output_file_path = os.path.join(
+        config['DOI_OUTPUT_PATH'], config['DOI_OUTPUT_FILENAME'])
+    rows = ''.join(
+        u'{}\t{}\n'.format(payload_dictionary['bibcode'], doi_link)
+        for doi_link in doi_links)
+
+    file_descriptor = os.open(
+        output_file_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o640)
+    with io.open(file_descriptor, mode='a', encoding='utf-8', closefd=True) as output_file:
+        fcntl.flock(output_file.fileno(), fcntl.LOCK_EX)
+        try:
+            output_file.write(rows)
+            output_file.flush()
+        finally:
+            fcntl.flock(output_file.fileno(), fcntl.LOCK_UN)
+
+
 def write_content(payload_dictionary):
     """
     Function that writes a single document to file. It expects a json-type
@@ -153,6 +186,7 @@ def write_content(payload_dictionary):
         payload_dictionary['UPDATE'] == 'FORCE_TO_SEND' and \
         os.path.exists(meta_output_file_path) and os.path.exists(full_text_output_file_path):
             # Data was already extracted and saved
+            append_doi_links(payload_dictionary)
             return
 
     if not os.path.exists(bibcode_pair_tree_path):
@@ -164,7 +198,9 @@ def write_content(payload_dictionary):
     # Write everything but the full text content to the meta.json
     meta_dict = {}
 
-    for const in ('meta_path', 'ft_source', 'bibcode', 'provider', 'UPDATE', 'file_format', 'index_date', 'dataset', 'facility'):
+    for const in ('meta_path', 'ft_source', 'bibcode', 'provider', 'UPDATE',
+                  'file_format', 'index_date', 'dataset', 'facility',
+                  'body_links', 'ack_links', 'aas_data_links'):
         try:
             meta_dict[const] = payload_dictionary[const]
             logger.debug('Adding meta content: %s', const)
@@ -224,6 +260,8 @@ def write_content(payload_dictionary):
         except IOError:
             logger.exception('IO Error when writing to file.')
             raise IOError
+
+    append_doi_links(payload_dictionary)
 
 
 def extract_content(input_list, **kwargs):

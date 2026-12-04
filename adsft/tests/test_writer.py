@@ -1,9 +1,12 @@
 import unittest
 import os
+import shutil
+import tempfile
 
 from adsft import writer, reader
 from adsft.tests import test_base
 import json
+from mock import patch
 
 
 
@@ -48,6 +51,13 @@ class TestWriteMetaFileWorker(test_base.TestUnit):
 
         self.das_file = self.bibcode_pair_tree + 'das.txt.gz'
 
+        self.doi_output_path = tempfile.mkdtemp()
+        self.doi_output_filename = 'fulltext_doi_links.tab'
+        self.original_doi_output_path = writer.config['DOI_OUTPUT_PATH']
+        self.original_doi_output_filename = writer.config['DOI_OUTPUT_FILENAME']
+        writer.config['DOI_OUTPUT_PATH'] = self.doi_output_path
+        writer.config['DOI_OUTPUT_FILENAME'] = self.doi_output_filename
+
     def tearDown(self):
         """
         Generic tear down of the test class. It deletes the meta.json file, the
@@ -79,6 +89,10 @@ class TestWriteMetaFileWorker(test_base.TestUnit):
             os.rmdir(self.bibcode_pair_tree)
         except OSError:
             pass
+
+        writer.config['DOI_OUTPUT_PATH'] = self.original_doi_output_path
+        writer.config['DOI_OUTPUT_FILENAME'] = self.original_doi_output_filename
+        shutil.rmtree(self.doi_output_path)
 
     def test_loads_the_content_correctly_and_makes_folders(self):
         """
@@ -283,6 +297,107 @@ class TestWriteMetaFileWorker(test_base.TestUnit):
 
         content = reader.read_content(self.dict_item)
         self.assertEqual(self.dict_item['das'], content['das'])
+
+    def test_doi_link_arrays_are_stored_only_in_metadata_and_read_back(self):
+        self.dict_item['body_links'] = ['https://doi.org/10.1234/body']
+        self.dict_item['ack_links'] = ['https://doi.org/10.5678/credit']
+        self.dict_item['aas_data_links'] = [
+            'https://doi.org/10.3847/1234/data1']
+        writer.extract_content([self.dict_item])
+
+        with open(self.meta_file, 'r') as meta_file:
+            meta_dict = json.load(meta_file)
+
+        self.assertEqual(self.dict_item['body_links'], meta_dict['body_links'])
+        self.assertEqual(self.dict_item['ack_links'], meta_dict['ack_links'])
+        self.assertEqual(self.dict_item['aas_data_links'],
+                         meta_dict['aas_data_links'])
+        self.assertFalse(os.path.exists(self.bibcode_pair_tree + 'body_links.txt.gz'))
+        self.assertFalse(os.path.exists(self.bibcode_pair_tree + 'ack_links.txt.gz'))
+        self.assertFalse(os.path.exists(
+            self.bibcode_pair_tree + 'aas_data_links.txt.gz'))
+
+        content = reader.read_content(self.dict_item)
+        self.assertEqual(self.dict_item['body_links'], content['body_links'])
+        self.assertEqual(self.dict_item['ack_links'], content['ack_links'])
+        self.assertEqual(self.dict_item['aas_data_links'],
+                         content['aas_data_links'])
+
+        doi_output_file = os.path.join(
+            self.doi_output_path, self.doi_output_filename)
+        with open(doi_output_file, 'r') as output_file:
+            self.assertEqual(
+                'MNRAS2014\thttps://doi.org/10.1234/body\n'
+                'MNRAS2014\thttps://doi.org/10.5678/credit\n'
+                'MNRAS2014\thttps://doi.org/10.3847/1234/data1\n',
+                output_file.read())
+
+    def test_doi_output_appends_and_deduplicates_within_record(self):
+        doi_output_file = os.path.join(
+            self.doi_output_path, self.doi_output_filename)
+        with open(doi_output_file, 'w') as output_file:
+            output_file.write('existing\thttps://doi.org/10.1/existing\n')
+
+        self.dict_item['body_links'] = [
+            'https://doi.org/10.1234/BODY',
+        ]
+        self.dict_item['ack_links'] = [
+            'https://doi.org/10.1234/body',
+            'https://doi.org/10.5678/credit',
+        ]
+        self.dict_item['aas_data_links'] = [
+            'https://doi.org/10.5678/CREDIT',
+            'https://doi.org/10.3847/1234/data1',
+        ]
+        writer.write_content(self.dict_item)
+        writer.write_content(self.dict_item)
+
+        with open(doi_output_file, 'r') as output_file:
+            self.assertEqual(
+                'existing\thttps://doi.org/10.1/existing\n'
+                'MNRAS2014\thttps://doi.org/10.1234/BODY\n'
+                'MNRAS2014\thttps://doi.org/10.5678/credit\n'
+                'MNRAS2014\thttps://doi.org/10.3847/1234/data1\n'
+                'MNRAS2014\thttps://doi.org/10.1234/BODY\n'
+                'MNRAS2014\thttps://doi.org/10.5678/credit\n'
+                'MNRAS2014\thttps://doi.org/10.3847/1234/data1\n',
+                output_file.read())
+
+    def test_empty_doi_links_do_not_create_output_file(self):
+        writer.append_doi_links(self.dict_item)
+
+        self.assertFalse(os.path.exists(os.path.join(
+            self.doi_output_path, self.doi_output_filename)))
+
+    def test_missing_doi_output_directory_raises(self):
+        writer.config['DOI_OUTPUT_PATH'] = os.path.join(
+            self.doi_output_path, 'missing')
+        self.dict_item['body_links'] = ['https://doi.org/10.1234/body']
+
+        with self.assertRaises(OSError):
+            writer.append_doi_links(self.dict_item)
+
+    def test_doi_output_uses_an_exclusive_file_lock(self):
+        self.dict_item['body_links'] = ['https://doi.org/10.1234/body']
+
+        with patch('adsft.writer.fcntl.flock') as flock:
+            writer.append_doi_links(self.dict_item)
+
+        self.assertEqual(writer.fcntl.LOCK_EX, flock.call_args_list[0][0][1])
+        self.assertEqual(writer.fcntl.LOCK_UN, flock.call_args_list[1][0][1])
+
+    def test_force_to_send_appends_doi_links(self):
+        writer.write_content(self.dict_item)
+        self.dict_item['UPDATE'] = 'FORCE_TO_SEND'
+        self.dict_item['body_links'] = ['https://doi.org/10.1234/body']
+
+        writer.write_content(self.dict_item)
+
+        with open(os.path.join(self.doi_output_path,
+                               self.doi_output_filename), 'r') as output_file:
+            self.assertEqual(
+                'MNRAS2014\thttps://doi.org/10.1234/body\n',
+                output_file.read())
 
     def test_temporary_file_is_made_and_moved(self):
         """
